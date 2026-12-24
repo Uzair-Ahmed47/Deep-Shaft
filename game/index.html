@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeepShaft</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <!-- These bend straight edges so panels look cut out by hand. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="cut1"><feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <filter id="cut2"><feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="1" seed="11"/><feDisplacementMap in="SourceGraphic" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <filter id="cut3"><feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="1" seed="29"/><feDisplacementMap in="SourceGraphic" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter>
+  </svg>
+
+  <div id="stage"></div>
+
+  <div id="hud" hidden>
+    <div class="top-left">
+      <div class="big"><span data-show="ore"></span> $ORE</div>
+      <div class="stats"><span>Depth <b data-show="depth"></b></span><span>Deepest <b data-show="best"></b></span></div>
+      <div class="bar"><span>Energy <b data-show="energy"></b></span><i><u id="energy"></u></i></div>
+      <div class="bar tool"><span>Tool <b data-show="durability"></b></span><i><u id="durability"></u></i></div>
+    </div>
+    <div class="top-right">
+      <div class="cut bag" aria-label="Your bag">
+        <span><i class="gem bronze"></i><b data-show="bronze"></b></span>
+        <span><i class="gem silver"></i><b data-show="silver"></b></span>
+        <span><i class="gem gold"></i><b data-show="gold"></b></span>
+        <span id="loot-row" hidden>Loot <b data-show="loot"></b></span>
+      </div>
+      <div id="lost"></div>
+    </div>
+    <div id="msg" class="cut" role="status" hidden></div>
+    <button class="cut key" data-go="menu"><kbd>Esc</kbd> Menu</button>
+    <button class="cut key yellow" id="shop-key" data-go="shop"><kbd>B</kbd> Shop</button>
+  </div>
+
+  <section class="screen" id="menu">
+    <header>
+      <div>
+        <h1 class="title">DeepShaft</h1>
+        <p class="stats"><span>Dig deep.</span><span>Get out.</span><span>Mind the bags.</span></p>
+      </div>
+    </header>
+    <div class="cards">
+      <button class="cut" data-go="gear">My gear</button>
+      <button class="cut" id="menu-shop" data-go="shop">Shop</button>
+      <button class="cut" data-go="vote">Weekly vote</button>
+      <button class="cut" data-go="help">How to play</button>
+      <button class="cut" data-go="fresh">New mine</button>
+    </div>
+    <aside class="cut">
+      <h2>This week's mine</h2>
+      <p><b data-show="ore"></b> $ORE in the game<br>Deepest dig: <b data-show="best"></b></p>
+      <p id="menu-bags"></p>
+      <button class="cut yellow main" data-go="" id="dig">Dig in</button>
+    </aside>
+  </section>
+
+  <section class="screen" id="shop" hidden>
+    <header>
+      <div><h1>Shop</h1><p class="stats"><span><b data-show="ore"></b> $ORE</span><span>Bag worth <b data-show="bag"></b></span></p></div>
+      <button class="cut small" data-go="back">Close</button>
+    </header>
+    <div class="cards">
+      <button class="cut" data-act="$"></button>
+      <button class="cut" data-act="E"></button>
+      <button class="cut" data-act="F"></button>
+      <button class="cut" data-act="1"></button>
+      <button class="cut" data-act="2"></button>
+      <button class="cut" data-act="3"></button>
+    </div>
+    <aside class="cut">
+      <h2>Up top</h2>
+      <p id="shop-msg">Sell your ore, charge up, and head back down.</p>
+      <p class="soft">Upgrades here last for this mine only. Gear you own as an NFT comes with you to every mine.</p>
+      <button class="cut yellow main" data-go="back">Dig on</button>
+    </aside>
+  </section>
+
+  <section class="screen" id="gear" hidden>
+    <header>
+      <div><h1>My gear</h1><p class="stats"><span>Yours to keep, in every mine</span></p></div>
+      <button class="cut small" data-go="back">Close</button>
+    </header>
+    <div class="nfts" id="nfts"></div>
+    <aside class="cut">
+      <h2>Wallet</h2>
+      <p id="chain-who">Connect MetaMask to own your gear and keep your $ORE.</p>
+      <p class="big" id="chain-ore" hidden></p>
+      <p id="chain-msg" role="status"></p>
+      <button class="cut yellow main" id="chain-btn">Connect</button>
+    </aside>
+  </section>
+
+  <section class="screen" id="vote" hidden>
+    <header>
+      <div><h1>Weekly vote</h1><p class="stats"><span>How much of a lost bag should the finder keep in next week's mine?</span></p></div>
+      <button class="cut small" data-go="back">Close</button>
+    </header>
+    <div class="nfts" id="vote-cards"></div>
+    <aside class="cut">
+      <h2>Your vote</h2>
+      <p>In your mine now, the finder keeps <b data-show="finder"></b>.<br><span id="vote-ends"></span></p>
+      <div id="vote-form">
+        <label for="vote-amount">$ORE to vote with</label>
+        <input id="vote-amount" type="number" min="1" step="1" value="10" inputmode="numeric">
+        <p class="soft" id="vote-balance"></p>
+      </div>
+      <p id="vote-locked"></p>
+      <p class="soft">1 $ORE is 1 vote. It stays locked until voting closes, then you get all of it back. A tie means 70%.</p>
+      <p id="vote-msg" role="status"></p>
+      <button class="cut yellow main" id="vote-btn">Connect</button>
+    </aside>
+  </section>
+
+  <section class="screen" id="help" hidden>
+    <header><h1>How to play</h1><button class="cut small" data-go="back">Close</button></header>
+    <div class="cards text">
+      <div class="cut"><h3>Dig</h3><p>Use the arrow keys or WASD to walk and dig. Deeper rock is harder and richer.</p></div>
+      <div class="cut"><h3>Watch your energy</h3><p>Every step and hit costs energy. It only refills at the shop on the surface.</p></div>
+      <div class="cut"><h3>Sell up top</h3><p>Ore is worth nothing until you carry it up. Press <kbd>B</kbd> at the surface to open the shop.</p></div>
+      <div class="cut"><h3>Lost bags</h3><p>Collapse and your bag stays down there. Find someone else's and keep <b data-show="finder"></b>. The owner gets <b data-show="owner"></b>.</p></div>
+    </div>
+    <aside class="cut">
+      <h2>Quick keys</h2>
+      <p>At the surface:</p>
+      <p class="keys"><kbd>Q</kbd> sell <kbd>E</kbd> charge <kbd>F</kbd> repair<br><kbd>1</kbd> tool <kbd>2</kbd> suit <kbd>3</kbd> drone</p>
+      <button class="cut yellow main" data-go="">Dig in</button>
+    </aside>
+  </section>
+
+  <section class="screen" id="fresh" hidden>
+    <header><h1>New mine?</h1></header>
+    <aside class="cut">
+      <p>This wipes your in-game $ORE, shop upgrades and depth record. NFT gear and $ORE in your wallet are safe.</p>
+      <p id="fresh-warn" hidden>A wallet can only claim $ORE from one save per weekly mine, so move your $ORE to your wallet first.</p>
+      <button class="cut yellow main" data-go="back">Keep my mine</button>
+      <button class="cut main" id="reset">Wipe and start over</button>
+    </aside>
+  </section>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

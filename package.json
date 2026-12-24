@@ -1,0 +1,13 @@
+{
+  "name": "deepshaft",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "build": "npm ci --prefix server --include=dev && npm ci --prefix game --include=dev && npm run build --prefix game",
+    "start": "node server/start.ts",
+    "test": "npm test --prefix game && node --test server/test/*.test.ts"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+artifacts/
+cache/
+types/
+.env
+contracts/deployments/localhost.json
+server/data.json*

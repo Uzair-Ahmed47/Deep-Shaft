@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: deepshaft
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production
+      - key: NETWORK
+        value: sepolia
+      - key: SIGNER_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DEPLOYMENT_JSON
+        sync: false

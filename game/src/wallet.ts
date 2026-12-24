@@ -63,6 +63,28 @@ export class ChainWallet {
     }
   }
 
+  /** Ask MetaMask to display the configured token; this does not mint or transfer it. */
+  async addOreToWallet(): Promise<boolean> {
+    const eth = injected();
+    if (!eth) throw new Error("No wallet found. Install MetaMask, then reload this page.");
+    if (!this.config?.deployment) throw new Error("Connect your wallet after the contracts are deployed.");
+    await this.useRightChain(eth);
+    try {
+      return await eth.request({
+        method: "wallet_watchAsset",
+        params: {
+          type: "ERC20",
+          options: { address: this.config.deployment.ore, symbol: "ORE", decimals: 18 },
+        },
+      }) === true;
+    } catch (e) {
+      const code = (e as { code?: number }).code;
+      if (code === -32601 || code === 4200)
+        throw new Error("This wallet cannot add tokens automatically. Import $ORE manually using its contract address.");
+      throw e;
+    }
+  }
+
   async signer() { return this.provider.getSigner(); }
 
   private ore(runner: ConstructorParameters<typeof Contract>[2] = this.provider) {

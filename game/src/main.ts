@@ -230,6 +230,8 @@ function renderGear() {
 
   const amount = Math.min(sim.ore, chain.capLeft), button = $("chain-btn") as HTMLButtonElement;
   if (chain.address) $("chain-who").textContent = `${chain.address.slice(0, 6)}...${chain.address.slice(-4)}`;
+  $("add-ore-btn").hidden = !on;
+  ($("add-ore-btn") as HTMLButtonElement).disabled = chainBusy;
   $("chain-ore").hidden = !on;
   $("chain-ore").textContent = `${chain.balance} $ORE`;
   button.textContent = !on ? "Connect" : chain.waiting.length ? `Finish: ${chain.waiting[0].amount}` : `Move ${amount} here`;
@@ -317,6 +319,9 @@ window.addEventListener("keydown", (e) => {
   }
 });
 $("chain-btn").addEventListener("click", () => chainStep(connected() ? claimOre : connectWallet));
+$("add-ore-btn").addEventListener("click", () => chainStep(async () =>
+  await chain.addOreToWallet() ? "$ORE was added to your wallet token list." : "Token import cancelled. You can try again anytime."
+));
 $("vote-btn").addEventListener("click", () => chainStep(connected() ? takeBack : connectWallet));
 $("reset").addEventListener("click", () => {
   sim = new Sim(weekSeed());

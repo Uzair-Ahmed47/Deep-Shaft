@@ -10,7 +10,7 @@ Use Node 24. Install Node with npm on your computer if needed.
 2. In contracts: run npm install, then npm run build.
 3. In game: run npm install, then npm run dev.
 4. Get Sepolia test ETH for your MetaMask account (https://ethereum.org/developers/docs/networks/). Your server signing account does not need ETH.
-5. Open http://localhost:5180/deploy.html. Confirm it says Sepolia and confirm four transactions in MetaMask.
+5. Open http://localhost:5180/deploy.html. Confirm it says Sepolia and confirm five transactions in MetaMask.
 6. Save the resulting JSON as contracts/deployments/sepolia.json. It contains public contract addresses, not secrets.
 
 ## 2. Create durable free storage
@@ -43,7 +43,7 @@ Add these environment variables before deploying:
 | NETWORK | sepolia |
 | SIGNER_KEY | The SIGNER_KEY from server/.env; keep private |
 | DATABASE_URL | The full Neon connection string; keep private |
-| DEPLOYMENT_JSON | The complete JSON from deploy.html, including ore, gear, vote and dailyCap |
+| DEPLOYMENT_JSON | The complete JSON from deploy.html, including ore, gear, marketplace, treasury, vote and dailyCap |
 
 DEPLOYMENT_JSON can be omitted if contracts/deployments/sepolia.json is committed. Do not set it to an empty placeholder. The signer must match the public claim signer used when deploying OreToken.
 
@@ -63,3 +63,5 @@ Deploy, then open the supplied HTTPS onrender.com URL. Check /healthz returns ok
 - The deployment has been prepared locally; account creation, GitHub upload, wallet transactions and Render deployment remain yours to complete.
 
 Provider docs: https://render.com/docs/free and https://neon.com/docs/introduction/plans
+
+Treasury fees require newly deployed fee-enabled GearNFT and GearMarketplace contracts. The configured treasury is `0xf40648518231412a5dd0962f806f0d61f58d17e1`. Preserve old addresses and plan asset migration before changing production configuration. The full deployment creates a new token and gear collection.

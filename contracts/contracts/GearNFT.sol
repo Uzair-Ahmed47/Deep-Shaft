@@ -5,11 +5,17 @@ import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC20Burnable} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Burnable.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {GearArt} from "./GearArt.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /// @title DeepShaft Gear: tools, suits and drones that players own
-/// @notice Every $ORE payment here is burned, so this contract is the economy's main sink.
+/// @notice Crafting sends 5 ORE to treasury and burns the rest. Upgrades and repairs burn their full price.
 ///         Players must approve() this contract on the $ORE token first.
-contract GearNFT is ERC721, Ownable {
+contract GearNFT is ERC721, Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+    address public immutable treasury;
+    uint256 public constant CRAFT_FEE = 5 ether;
     enum Kind { Tool, Suit, Drone }
     enum Tier { Bronze, Silver, Gold }
 
@@ -30,6 +36,13 @@ contract GearNFT is ERC721, Ownable {
     uint256[3] public repairCost = [uint256(15 ether), 30 ether, 60 ether];
 
     mapping(uint256 tokenId => Gear) private _gear;
+    mapping(uint256 tokenId => uint256) public transferVersion;
+
+    function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
+        address from = super._update(to, tokenId, auth);
+        transferVersion[tokenId]++;
+        return from;
+    }
 
     event Crafted(address indexed player, uint256 indexed tokenId, Kind kind, Tier tier);
     event Upgraded(uint256 indexed tokenId, Tier tier);
@@ -38,8 +51,13 @@ contract GearNFT is ERC721, Ownable {
 
     error NotGearOwner();
     error AlreadyMaxTier();
+    error InvalidTreasury();
+    error CraftCostBelowFee();
+    event CraftFeePaid(address indexed player, address indexed treasury, uint256 amount);
 
-    constructor(ERC20Burnable oreToken, GearArt gearArt) ERC721("DeepShaft Gear", "GEAR") Ownable(msg.sender) {
+    constructor(ERC20Burnable oreToken, GearArt gearArt, address treasury_) ERC721("DeepShaft Gear", "GEAR") Ownable(msg.sender) {
+        if (treasury_ == address(0) || treasury_ == address(this)) revert InvalidTreasury();
+        treasury = treasury_;
         ore = oreToken;
         art = gearArt;
     }
@@ -49,8 +67,10 @@ contract GearNFT is ERC721, Ownable {
         return _mintGear(to, kind, tier);
     }
 
-    function craft(Kind kind) external returns (uint256) {
-        ore.burnFrom(msg.sender, craftCost);
+    function craft(Kind kind) external nonReentrant returns (uint256) {
+        ore.burnFrom(msg.sender, craftCost - CRAFT_FEE);
+        IERC20(address(ore)).safeTransferFrom(msg.sender, treasury, CRAFT_FEE);
+        emit CraftFeePaid(msg.sender, treasury, CRAFT_FEE);
         return _mintGear(msg.sender, kind, Tier.Bronze);
     }
 
@@ -70,6 +90,7 @@ contract GearNFT is ERC721, Ownable {
     }
 
     function setCosts(uint256 craft_, uint256 silver, uint256 gold, uint256[3] calldata repair_) external onlyOwner {
+        if (craft_ < CRAFT_FEE) revert CraftCostBelowFee();
         (craftCost, silverCost, goldCost, repairCost) = (craft_, silver, gold, repair_);
         emit CostsChanged(craft_, silver, gold, repair_);
     }

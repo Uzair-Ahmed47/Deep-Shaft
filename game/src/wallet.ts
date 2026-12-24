@@ -1,8 +1,8 @@
 // MetaMask connection and the on-chain half of a claim.
 
-import { BrowserProvider, Contract, formatEther, id, isError, type Eip1193Provider } from "ethers";
+import { BrowserProvider, Contract, formatEther, parseEther, id, isError, type Eip1193Provider } from "ethers";
 import { TIER_COST } from "./sim.ts";
-import { GEAR_ABI, linkMessage, ORE_ABI, TOKEN_ABI, VOTE_ABI, type ChainConfig, type Voucher } from "./protocol.ts";
+import { GEAR_ABI, MARKET_ABI, linkMessage, ORE_ABI, TOKEN_ABI, VOTE_ABI, type ChainConfig, type Voucher } from "./protocol.ts";
 
 type Injected = Eip1193Provider & { on?(event: string, f: () => void): void };
 const injected = () => (window as { ethereum?: Injected }).ethereum;
@@ -16,13 +16,71 @@ export async function post<T>(path: string, body: object = {}): Promise<T> {
 
 /** One NFT. tier: 1 Bronze, 2 Silver, 3 Gold. */
 export interface OwnedGear { id: bigint; tier: number; image: string }
+export interface MarketOffer { id: bigint; seller: string; price: bigint; kind: number; tier: number }
 
 /** The vote on next week's mine. votes: $ORE behind 60, 70 and 80%. */
 export interface Ballot { mine: number; votes: number[]; locked: number; canTakeBack: boolean }
 
-const wei = (ore: number) => BigInt(ore) * 10n ** 18n;
+const wei = (ore: number) => parseEther(String(ore));
 
 export class ChainWallet {
+  inventory: { id: bigint; kind: number; tier: number }[] = [];
+  offers: MarketOffer[] = [];
+  marketPage = 0;
+  marketPages = 0;
+  gearCosts = [...TIER_COST];
+  craftFee = 0;
+  treasury = "";
+
+  private market(runner: ConstructorParameters<typeof Contract>[2] = this.provider) {
+    if (!this.config.deployment?.marketplace) throw new Error("Marketplace is not deployed. The new fee contracts must be deployed first.");
+    return new Contract(this.config.deployment.marketplace, MARKET_ABI, runner);
+  }
+
+  async refreshMarket(page = this.marketPage): Promise<void> {
+    this.offers = [];
+    if (!this.config.deployment?.marketplace) return;
+    const count = Number(await this.nft().nextTokenId());
+    this.marketPages = Math.ceil(count / 24);
+    this.marketPage = Math.max(0, Math.min(page, this.marketPages - 1));
+    const start = this.marketPage * 24;
+    const rows = await Promise.all(Array.from({ length: Math.min(24, count - start) }, async (_, i) => {
+      const tokenId = BigInt(start + i), market = this.market();
+      if (!await market.active(tokenId)) return null;
+      const [l, g] = await Promise.all([market.listings(tokenId), this.nft().gearOf(tokenId)]);
+      return { id: tokenId, seller: String(l.seller), price: BigInt(l.price), kind: Number(g.kind), tier: Number(g.tier) + 1 };
+    }));
+    this.offers = rows.filter((r): r is MarketOffer => r !== null);
+  }
+
+  async listGear(tokenId: bigint, price: string, progress: (text: string) => void): Promise<string> {
+    if (!/^\d+(\.\d{1,18})?$/.test(price.trim())) throw new Error("Enter an ORE price with up to 18 decimal places.");
+    const amount = parseEther(price.trim());
+    if (amount <= 0n) throw new Error("Price must be greater than zero.");
+    const market = this.market(await this.signer()), nft = this.nft(await this.signer());
+    if (!await nft.isApprovedForAll(this.address, market.target) && String(await nft.getApproved(tokenId)).toLowerCase() !== String(market.target).toLowerCase()) {
+      progress("Approve this NFT for marketplace sales, then confirm the listing.");
+      await (await nft.approve(market.target, tokenId)).wait();
+    }
+    const tx = await market.list(tokenId, amount);
+    await tx.wait(); return tx.hash;
+  }
+
+  async cancelListing(tokenId: bigint): Promise<string> {
+    const tx = await this.market(await this.signer()).cancel(tokenId);
+    await tx.wait(); return tx.hash;
+  }
+
+  async buyGear(offer: MarketOffer, progress: (text: string) => void): Promise<string> {
+    const market = this.market(await this.signer()), ore = this.ore(await this.signer());
+    if (await ore.balanceOf(this.address) < offer.price) throw new Error("Not enough ORE in your wallet.");
+    if (await ore.allowance(this.address, market.target) < offer.price) {
+      progress(`Approve ${formatEther(offer.price)} ORE, then confirm the purchase. The price includes the 2.5% treasury fee.`);
+      await (await ore.approve(market.target, offer.price)).wait();
+    }
+    const tx = await market.buy(offer.id, offer.price, offer.seller);
+    await tx.wait(); return tx.hash;
+  }
   /** null when the vote contract isn't deployed. */
   ballot: Ballot | null = null;
   /** Best NFT per kind: tool, suit, drone. */
@@ -154,6 +212,13 @@ export class ChainWallet {
     }
 
     const [ids, list] = await this.nft().ownedGear(this.address);
+    this.inventory = ids.map((tokenId: bigint, i: number) => ({ id: tokenId, kind: Number(list[i].kind), tier: Number(list[i].tier) + 1 }));
+    this.gearCosts = await Promise.all([this.nft().craftCost(), this.nft().silverCost(), this.nft().goldCost()]).then(values => values.map(v => Number(formatEther(v))));
+    this.craftFee = 0; this.treasury = "";
+    if (deployment.marketplace) {
+      this.craftFee = Number(formatEther(await this.nft().CRAFT_FEE()));
+      this.treasury = await this.nft().treasury();
+    }
     const best: (OwnedGear | null)[] = [null, null, null];
     for (let i = 0; i < ids.length; i++) {
       const kind = Number(list[i].kind), tier = Number(list[i].tier) + 1;
@@ -165,11 +230,12 @@ export class ChainWallet {
       g.image = JSON.parse(atob(uri.split(",")[1])).image;
     }
     this.gear = best;
+    await this.refreshMarket();
   }
 
-  /** Makes a Bronze NFT, or upgrades the one we have. Burns $ORE from the wallet. */
+  /** Crafting includes the treasury fee; upgrades burn their full ORE cost. */
   async forge(kind: number, progress: (text: string) => void): Promise<string> {
-    const have = this.gear[kind], cost = TIER_COST[have?.tier ?? 0];
+    const have = this.gear[kind], cost = this.gearCosts[have?.tier ?? 0];
     if (cost === undefined) throw new Error("This is already Gold");
     if (this.balance < cost) throw new Error(`You need ${cost} $ORE in your wallet. You have ${this.balance}.`);
     const nft = this.nft(await this.signer());
@@ -190,6 +256,10 @@ export class ChainWallet {
 /** Turns wallet and contract errors into something a player understands. */
 export function explain(e: unknown): string {
   const reasons: Record<string, string> = {
+    PriceChanged: "This listing changed. Refresh the marketplace before buying.",
+    InvalidListing: "This listing is no longer available. Refresh the marketplace.",
+    NotSeller: "Only the seller can change this listing.",
+    NotApproved: "Approve this NFT for the marketplace first.",
     DailyCapReached: "You reached today's claim limit. Your $ORE is safe, so claim it tomorrow.",
     ClaimExpired: "That claim got too old. Press the button again for a fresh one.",
     RunAlreadyClaimed: "That $ORE was already claimed.",

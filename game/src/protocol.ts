@@ -9,6 +9,8 @@ export const CHAINS: Record<string, { chainId: number; explorer: string }> = {
 export interface Deployment {
   ore: string;
   gear: string;
+  marketplace?: string;
+  treasury?: string;
   /** Weekly vote. Missing when it isn't deployed yet: then the finder always keeps DEFAULT_SHARE. */
   vote?: string;
   dailyCap: number;
@@ -58,12 +60,33 @@ export const TOKEN_ABI = [
 ];
 
 export const GEAR_ABI = [
+  "function nextTokenId() view returns (uint256)",
+  "function gearOf(uint256) view returns (tuple(uint8 kind, uint8 tier, uint32 repairs))",
+  "function approve(address,uint256)",
+  "function getApproved(uint256) view returns (address)",
+  "function isApprovedForAll(address,address) view returns (bool)",
+  "function craftCost() view returns (uint256)",
+  "function silverCost() view returns (uint256)",
+  "function goldCost() view returns (uint256)",
+  "function CRAFT_FEE() view returns (uint256)",
+  "function treasury() view returns (address)",
   "function ownedGear(address) view returns (uint256[] ids, tuple(uint8 kind, uint8 tier, uint32 repairs)[] gear)",
   "function tokenURI(uint256) view returns (string)",
   "function craft(uint8 kind) returns (uint256)",
   "function upgrade(uint256 tokenId)",
   "error NotGearOwner()",
   "error AlreadyMaxTier()",
+];
+
+export const TREASURY = "0xf40648518231412a5dd0962f806f0d61f58d17e1";
+export const MARKET_ABI = [
+  "function listings(uint256) view returns (address seller,uint256 price)",
+  "function active(uint256) view returns (bool)",
+  "function list(uint256,uint256)",
+  "function cancel(uint256)",
+  "function buy(uint256,uint256,address)",
+  "error NotSeller()", "error InvalidPrice()", "error NotApproved()",
+  "error InvalidListing()", "error PriceChanged()",
 ];
 
 export const VOTE_ABI = [

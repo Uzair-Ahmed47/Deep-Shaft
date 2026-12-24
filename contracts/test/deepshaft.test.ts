@@ -11,7 +11,7 @@ async function setup() {
   const [admin, server, player, other] = await ethers.getSigners();
   const token = await ethers.deployContract("OreToken", [server.address, ore(1000)]);
   const art = await ethers.deployContract("GearArt");
-  const gear = await ethers.deployContract("GearNFT", [await token.getAddress(), await art.getAddress()]);
+  const gear = await ethers.deployContract("GearNFT", [await token.getAddress(), await art.getAddress(), admin.address]);
   const { chainId } = await ethers.provider.getNetwork();
   const now = (await ethers.provider.getBlock("latest"))!.timestamp;
 
@@ -105,7 +105,7 @@ describe("GearNFT", () => {
     await g.upgrade(0);
     await g.repair(0);
     expect(await token.balanceOf(player.address)).to.equal(ore(2000 - 50 - 250 - 1000 - 60));
-    expect(await token.totalSupply()).to.equal(ore(640));
+    expect(await token.totalSupply()).to.equal(ore(645));
     await expect(g.upgrade(0)).to.be.revertedWithCustomError(gear, "AlreadyMaxTier");
   });
 

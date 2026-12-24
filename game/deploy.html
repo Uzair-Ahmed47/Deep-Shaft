@@ -8,7 +8,8 @@
 <body>
   <main style="max-width: 720px; padding: 24px">
     <h1>Deploy DeepShaft contracts</h1>
-    <p>For the team captain. This puts the $ORE token, the gear art, the gear NFTs and the weekly vote on-chain from your MetaMask account, which becomes the admin. You confirm four transactions. If only the vote is missing, you confirm one, and anyone can do that because the vote has no admin.</p>
+    <p>Deploys ORE, gear art, fee-enabled gear NFTs, the marketplace and the weekly vote: five wallet transactions. Crafting sends 5 ORE to treasury; marketplace sales send 2.5%.</p>
+    <p>Treasury: <code>0xf40648518231412a5dd0962f806f0d61f58d17e1</code>. Existing gear contracts cannot gain these fees in place. A full deployment creates a new token and gear collection; migrate existing assets separately before switching production configuration.</p>
     <button type="button">Connect MetaMask and deploy</button>
     <pre id="out" style="white-space: pre-wrap; user-select: all"></pre>
   </main>

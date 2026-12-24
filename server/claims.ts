@@ -36,6 +36,10 @@ export class Claims {
   config(): ChainConfig {
     const file = fileURLToPath(new URL(`../contracts/deployments/${this.network}.json`, import.meta.url));
     const deployment: Deployment | null = process.env.DEPLOYMENT_JSON ? JSON.parse(process.env.DEPLOYMENT_JSON) : existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+    if (deployment) for (const field of ["marketplace", "treasury"] as const) {
+      const address = deployment[field];
+      if (address !== undefined && (!/^0x[0-9a-fA-F]{40}$/.test(address) || /^0x0{40}$/.test(address))) throw new Error(`Invalid ${field} address`);
+    }
     if (deployment && (![deployment.ore, deployment.gear].every((a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a)) || (deployment.vote !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(deployment.vote)) || !Number.isSafeInteger(deployment.dailyCap) || deployment.dailyCap <= 0)) throw new Error("Invalid contract deployment addresses or dailyCap");
     return { network: this.network, ...CHAINS[this.network], signer: this.signer.address, deployment };
   }

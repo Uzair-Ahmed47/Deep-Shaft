@@ -3,7 +3,7 @@
 // On another laptop, open deploy.html?signer=0x... with the address from "npm run new-signer".
 
 import { ContractFactory, isAddress, parseEther } from "ethers";
-import { CHAINS, type Deployment } from "./protocol.ts";
+import { CHAINS, TREASURY, type Deployment } from "./protocol.ts";
 import "./style.css";
 import { ChainWallet, explain } from "./wallet.ts";
 
@@ -34,18 +34,20 @@ button.addEventListener("click", async () => {
     const wallet = new ChainWallet();
     await wallet.connect(trusted ? { network: "sepolia", ...CHAINS.sepolia, signer: trusted } : {});
     const { network, signer, deployment } = wallet.config;
-    if (deployment?.vote && !confirm(`There is already a ${network} deployment. Deploy new contracts anyway?`)) return;
+    if (deployment && !confirm(`Existing ${network} contracts will remain unchanged. A full deployment creates a NEW token and gear collection. Continue with treasury ${TREASURY}?`)) return;
     log(`Network: ${network}\nAdmin (you): ${wallet.address}\nClaim signer (server): ${signer}\n`);
     const save = (d: Deployment) => log(`\nDone. Save this as contracts/deployments/${network}.json:\n\n${JSON.stringify(d, null, 2)}`);
-    if (deployment && !deployment.vote) {
+    if (deployment && !deployment.vote && deployment.marketplace) {
       log("The token and gear are already there. Only the weekly vote is missing, so this adds it.\n");
       return save({ ...deployment, vote: await deploy(wallet, "MineVote", [deployment.ore]) });
     }
     const ore = await deploy(wallet, "OreToken", [signer, parseEther(String(DAILY_CAP))]);
     const art = await deploy(wallet, "GearArt", []);
-    const gear = await deploy(wallet, "GearNFT", [ore, art]);
+    log(`Treasury: ${TREASURY}. Crafting sends 5 ORE; marketplace sales send 2.5%.`);
+    const gear = await deploy(wallet, "GearNFT", [ore, art, TREASURY]);
+    const marketplace = await deploy(wallet, "GearMarketplace", [ore, gear, TREASURY]);
     const vote = await deploy(wallet, "MineVote", [ore]);
-    save({ ore, gear, vote, dailyCap: DAILY_CAP });
+    save({ ore, gear, marketplace, treasury: TREASURY, vote, dailyCap: DAILY_CAP });
   } catch (e) {
     log(`\nStopped: ${explain(e)}`);
   } finally {

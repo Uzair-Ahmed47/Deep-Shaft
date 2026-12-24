@@ -7,7 +7,7 @@ import { GEAR_NAME, gearImage, KINDS } from "./icons.ts";
 import { Mine } from "./mine.ts";
 import { Net } from "./net.ts";
 import { DEFAULT_SHARE, SHARES } from "./protocol.ts";
-import { FREE_ENERGY, Sim, TIER_COST, TIER_NAME, type Action, type Gear, type Result } from "./sim.ts";
+import { FREE_ENERGY, Sim, TIER_NAME, type Action, type Gear, type Result } from "./sim.ts";
 import { ChainWallet, explain } from "./wallet.ts";
 
 const SAVE_KEY = "deepshaft-save-v2";
@@ -211,13 +211,13 @@ async function forge(kind: number) {
 function renderGear() {
   const on = connected();
   $("nfts").replaceChildren(...KINDS.map((g, i) => {
-    const own = chain.gear[i], tier = own?.tier ?? 0, cost = TIER_COST[tier];
+    const own = chain.gear[i], tier = own?.tier ?? 0, cost = chain.gearCosts[tier];
     const card = document.createElement("div"), img = document.createElement("img"), name = document.createElement("h3"), note = document.createElement("p"), button = document.createElement("button");
     card.className = own ? "cut nft" : "cut nft none";
     img.src = own?.image ?? gearImage(g, 1); // owned gear shows the picture stored on-chain
     img.alt = "";
     name.textContent = GEAR_NAME[g];
-    note.textContent = own ? `${TIER_NAME[tier]}, NFT #${own.id}` : "Not owned yet";
+    note.textContent = own ? `${TIER_NAME[tier]}, NFT #${own.id}` : chain.craftFee ? `Crafting includes ${chain.craftFee} ORE to the treasury; the rest is burned.` : "Not owned yet";
     button.className = "cut";
     button.textContent = cost === undefined ? "Gold: max" : `${own ? TIER_NAME[tier + 1] : "Craft"}: ${cost}`;
     button.setAttribute("aria-label", `${own ? "Upgrade" : "Craft"} ${GEAR_NAME[g]}`);
@@ -237,6 +237,63 @@ function renderGear() {
   button.textContent = !on ? "Connect" : chain.waiting.length ? `Finish: ${chain.waiting[0].amount}` : `Move ${amount} here`;
   button.disabled = chainBusy || (on && !chain.waiting.length && !amount);
   showChainText("chain-msg", on ? `You have ${sim.ore} $ORE in the game. Move it here to craft gear.` : "");
+  renderMarket();
+}
+
+async function marketStep(work: () => Promise<string>) {
+  return chainStep(async () => {
+    lastTx = await work();
+    await chain.refresh(net.key);
+    await net.gear(sim.seed, sim.log);
+    return "Marketplace updated.";
+  });
+}
+
+function renderMarket() {
+  const on = connected() && !!chain.config.deployment?.marketplace;
+  $("market-status").textContent = !connected() ? "Connect your wallet above to trade." : !on ? "Marketplace needs the new fee-contract deployment." : `Treasury: ${chain.treasury}. Page ${chain.marketPages ? chain.marketPage + 1 : 0} of ${chain.marketPages} (24 gear IDs per page).`;
+  const inventory = $("market-inventory"), offers = $("market-offers");
+  // Background world sync must not replace the price input while someone types.
+  if (!chainBusy && document.activeElement instanceof HTMLInputElement && inventory.contains(document.activeElement)) return;
+  inventory.replaceChildren(); offers.replaceChildren();
+  if (on) {
+    const title = document.createElement("h3"); title.textContent = "Sell your gear"; inventory.append(title);
+    for (const g of chain.inventory) {
+      const row = document.createElement("div"), label = document.createElement("label"), price = document.createElement("input"), sell = document.createElement("button"), cancel = document.createElement("button");
+      label.textContent = `${TIER_NAME[g.tier]} ${GEAR_NAME[KINDS[g.kind]]} #${g.id} — price in ORE `;
+      price.type = "text"; price.inputMode = "decimal"; price.placeholder = "100"; label.append(price);
+      sell.textContent = "List / update"; cancel.textContent = "Cancel listing";
+      sell.disabled = cancel.disabled = price.disabled = chainBusy;
+      sell.addEventListener("click", () => marketStep(() => chain.listGear(g.id, price.value, text => { chainText = text; render(); })));
+      cancel.addEventListener("click", () => marketStep(() => chain.cancelListing(g.id)));
+      row.append(label, sell, cancel); inventory.append(row);
+    }
+    if (!chain.inventory.length) inventory.append("You have no NFT gear to sell.");
+    const heading = document.createElement("h3"); heading.textContent = "Listings"; offers.append(heading);
+    for (const offer of chain.offers) {
+      const row = document.createElement("div"), text = document.createElement("p"), buy = document.createElement("button");
+      // Keep token amounts exact in the purchase path and display.
+      const amount = (n: bigint) => { const whole = n / 10n ** 18n, fraction = (n % 10n ** 18n).toString().padStart(18, "0").replace(/0+$/, ""); return `${whole}${fraction ? "." + fraction : ""}`; };
+      const fee = offer.price * 250n / 10000n;
+      text.textContent = `${TIER_NAME[offer.tier]} ${GEAR_NAME[KINDS[offer.kind]]} #${offer.id}: ${amount(offer.price)} ORE (${amount(fee)} treasury fee included). Seller: ${offer.seller}`;
+      buy.textContent = "Buy"; buy.disabled = chainBusy || offer.seller.toLowerCase() === chain.address.toLowerCase();
+      buy.addEventListener("click", () => marketStep(() => chain.buyGear(offer, t => { chainText = t; render(); })));
+      row.append(text, buy); offers.append(row);
+    }
+    if (!chain.offers.length) offers.append("No active listings on this page.");
+  }
+  for (const id of ["market-prev", "market-refresh", "market-next"]) ($(id) as HTMLButtonElement).disabled = !on || chainBusy;
+  ($("market-prev") as HTMLButtonElement).disabled ||= chain.marketPage === 0;
+  ($("market-next") as HTMLButtonElement).disabled ||= chain.marketPage + 1 >= chain.marketPages;
+}
+
+for (const [id, delta] of [["market-prev", -1], ["market-refresh", 0], ["market-next", 1]] as const) {
+  $(id).addEventListener("click", () => chainStep(async () => {
+    const page = chain.marketPage + delta;
+    await chain.refresh(net.key);
+    if (page !== chain.marketPage) await chain.refreshMarket(page);
+    return "Listings refreshed.";
+  }));
 }
 
 function showChainText(where: string, otherwise: string) {
